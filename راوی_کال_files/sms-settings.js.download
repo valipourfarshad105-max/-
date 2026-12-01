@@ -1,0 +1,54 @@
+/* Shared with the bilingual service-settings page. Loaded before app.js. */
+function smsSettingsForm(cfg){
+  const options=(items,selected)=>items.map(([value,fa,en])=>`<option value="${value}" ${selected===value?'selected':''}>${L(fa,en)}</option>`).join('');
+  const checks=(name,items,selected)=>items.map(([value,fa,en])=>`<label class="switch"><input type="checkbox" name="${name}" value="${value}" ${selected.includes(value)?'checked':''}> ${L(fa,en)}</label>`).join('');
+  return `<article class="card sms-policy-card">
+    <header class="card-head"><div><h2>${L('تنظیم پیامک پس از تماس','Post-call SMS Settings')}</h2><p>${L('ارسال فقط به موبایل معتبر ایران؛ داخلی، تلفن ثابت و شماره ناشناس حذف می‌شوند.','Only valid Iranian mobiles receive SMS; extensions, landlines and unknown numbers are excluded.')}</p></div></header>
+    <form id="sms-global-form" class="form-grid">
+      <label class="switch"><input name="enabled" type="checkbox" ${cfg.enabled?'checked':''}> ${L('سیستم پیامک فعال باشد','Enable SMS')}</label>
+      <label class="switch"><input name="send_after_call" type="checkbox" ${cfg.send_after_call?'checked':''}> ${L('ارسال خودکار بعد از تماس','Automatic post-call SMS')}</label>
+      ${field(L('پنل پیامک','SMS Provider'),`<select name="provider">${options([['sms_ir','SMS.ir','SMS.ir'],['asanak','آسانک','Asanak']],cfg.provider||'sms_ir')}</select>`)}
+      ${field(L('شرط آماده‌شدن پیامک','Send when'),`<select name="send_trigger">${options([['call_end','تماس قطع شده باشد','The call has ended'],['analysis_ready','خلاصه و تحلیل آماده باشند','Summary and analysis are ready']],cfg.send_trigger||'call_end')}</select>`)}
+      <fieldset class="sms-options full"><legend>${L('جهت تماس‌های مجاز','Eligible call directions')}</legend>${checks('call_directions',[['inbound','ورودی','Inbound'],['outbound','خروجی','Outbound']],cfg.call_directions??['inbound','outbound'])}</fieldset>
+      <fieldset class="sms-options full"><legend>${L('نتیجه تماس‌های مجاز','Eligible call outcomes')}</legend>${checks('call_statuses',[['completed','تکمیل‌شده','Completed'],['transferred','منتقل‌شده','Transferred'],['failed','ناموفق','Failed']],cfg.call_statuses??['completed','transferred'])}</fieldset>
+      ${field(L('حداقل مدت مکالمه (ثانیه)','Minimum talk duration (seconds)'),`<input name="min_duration_seconds" type="number" min="0" max="3600" value="${cfg.min_duration_seconds??0}" required>`)}
+      ${field(L('تأخیر پس از تماس (ثانیه)','Delay after hangup (seconds)'),`<input name="delay_seconds" type="number" min="0" max="604800" value="${cfg.delay_seconds??0}" required>`)}
+      ${field(L('تکرار برای یک شماره','Repeat policy per number'),`<select name="repeat_policy">${options([['always','بعد از هر تماس مجاز','After every eligible call'],['once','فقط یک‌بار برای هر شماره','Only once per number'],['once_per_day','حداکثر یک‌بار در هر روز','At most once per calendar day']],cfg.repeat_policy||'always')}</select>`)}
+      ${field(L('منطقه زمانی','Time zone'),`<input name="timezone" dir="ltr" value="${esc(cfg.timezone||'Asia/Tehran')}" placeholder="Asia/Tehran" required>`)}
+      <div class="notice full">${L('ارسال‌های موفق قبلی هم محاسبه می‌شوند. یک روز بر اساس منطقه زمانی انتخابی محاسبه می‌شود؛ ارسال ناموفق مانع تلاش در تماس بعدی نیست.','Earlier successful sends are included. A day follows the selected time zone; failed sends do not block the next eligible call.')}</div>
+      <fieldset class="sms-options full"><legend>${L('روزهای مجاز ارسال','Allowed sending days')}</legend>${checks('allowed_weekdays',[[5,'شنبه','Saturday'],[6,'یکشنبه','Sunday'],[0,'دوشنبه','Monday'],[1,'سه‌شنبه','Tuesday'],[2,'چهارشنبه','Wednesday'],[3,'پنجشنبه','Thursday'],[4,'جمعه','Friday']],cfg.allowed_weekdays??[0,1,2,3,4,5,6])}</fieldset>
+      <label class="switch full"><input name="sending_window_enabled" type="checkbox" ${cfg.sending_window_enabled?'checked':''}> ${L('محدودکردن ارسال به ساعت مشخص','Restrict sending hours')}</label>
+      ${field(L('از ساعت','From'),`<input name="window_start" type="time" value="${esc(cfg.window_start||'09:00')}" required>`)}
+      ${field(L('تا ساعت','Until'),`<input name="window_end" type="time" value="${esc(cfg.window_end||'21:00')}" required>`)}
+      <p class="muted full">${L('پیامک خارج از بازه در صف می‌ماند و در اولین زمان مجاز ارسال می‌شود. در بازه شبانه، روز انتخابی روز شروع بازه است.','Outside the window, messages wait until the next allowed time. Overnight windows belong to their starting day.')}</p>
+      ${field(L('متن پیش‌فرض پیامک','Default SMS Message'),`<textarea name="default_message" rows="4" maxlength="2000">${esc(cfg.default_message||'')}</textarea>`,'full')}
+      <div class="form-actions full"><button class="btn btn-primary">${L('ذخیره تنظیمات پیامک','Save SMS Settings')}</button></div>
+    </form></article>`;
+}
+
+function smsSettingsPayload(form){
+  const d=numericFormData(form);
+  return {
+    provider:d.get('provider'),enabled:d.has('enabled'),send_after_call:d.has('send_after_call'),
+    default_message:String(d.get('default_message')||''),
+    call_directions:d.getAll('call_directions'),call_statuses:d.getAll('call_statuses'),
+    min_duration_seconds:Number(d.get('min_duration_seconds')),delay_seconds:Number(d.get('delay_seconds')),
+    send_trigger:d.get('send_trigger'),repeat_policy:d.get('repeat_policy'),timezone:String(d.get('timezone')||'').trim(),
+    allowed_weekdays:d.getAll('allowed_weekdays').map(Number),sending_window_enabled:d.has('sending_window_enabled'),
+    window_start:d.get('window_start'),window_end:d.get('window_end'),
+  };
+}
+
+function smsReasonLabel(reason){
+  const labels={
+    not_a_mobile_number:['شماره داخلی، ثابت یا نامعتبر است','Extension, landline or invalid mobile'],
+    automatic_sms_disabled:['ارسال خودکار خاموش است','Automatic SMS is disabled'],
+    call_direction_excluded:['جهت تماس در شرایط ارسال نیست','Call direction is excluded'],
+    call_status_excluded:['نتیجه تماس در شرایط ارسال نیست','Call outcome is excluded'],
+    call_too_short:['مدت مکالمه کمتر از حد تعیین‌شده است','Call is shorter than the configured minimum'],
+    already_sent_once:['قبلاً برای این شماره پیامک ارسال شده است','This number already received an SMS'],
+    already_sent_today:['امروز برای این شماره پیامک ارسال شده است','This number already received an SMS today'],
+    sms_provider_not_configured:['سرویس پیامک آماده نیست','SMS provider is not configured'],
+  };
+  return labels[reason]?L(...labels[reason]):reason;
+}

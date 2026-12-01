@@ -1,0 +1,26 @@
+let demoConfig={enabled:false},demoConfigLoaded=false;
+async function loadDemoConfig(){
+ if(demoConfigLoaded)return;
+ const r=await fetch('/api/v1/demo/config',{cache:'no-store'});
+ if(!r.ok)throw new Error('دریافت تنظیمات دمو ناموفق بود.');
+ demoConfig=await r.json();demoConfigLoaded=true;document.body.classList.toggle("demo-mode",Boolean(demoConfig.enabled));
+}
+function demoMessage(){return uiLang==='en'?'This demo is read-only. Changes are disabled.':uiLang==='ar'?'هذه النسخة للعرض فقط؛ لا يمكن تغيير البيانات.':'این نسخه دمو و فقط برای مشاهده است؛ تغییر اطلاعات امکان‌پذیر نیست.';}
+function applyDemoReadonly(){
+ if(!demoConfig.enabled)return;
+ const restricted=['/agents','/directory','/campaigns','/knowledge','/settings','/license','/updates'];
+ if(restricted.includes(currentPath())){
+  document.querySelectorAll('#page input,#page select,#page textarea,#modal-root input,#modal-root select,#modal-root textarea').forEach(x=>{x.disabled=true;});
+  document.querySelectorAll('#page button,#modal-root button').forEach(b=>{
+   const viewer=b.matches('[data-edit-agent],[data-edit-team],[data-edit-staff],[data-edit-campaign],[data-edit-kb],[data-contacts],[data-view-docs],[data-close],.modal-close,.field-help');
+   if(b.matches("[data-edit-agent],[data-edit-team],[data-edit-staff],[data-edit-campaign],[data-edit-kb]") && b.textContent!==L("مشاهده جزئیات","View details"))b.textContent=L("مشاهده جزئیات","View details");
+   if(!viewer){b.disabled=true;if(b.title!==demoMessage())b.title=demoMessage();}
+  });
+ }
+}
+function demoBanner(){
+ const workspace=document.getElementById('page');if(!workspace||!demoConfig.enabled)return;
+ const div=document.createElement('div');div.className='notice demo-banner';
+ div.innerHTML=`<div><strong>${uiLang==='en'?'Ravicall public demo':uiLang==='ar'?'نسخة راوي کال التجريبية':'دموی عمومی راوی‌کال'}</strong><p>${demoMessage()} ${uiLang==='en'?'All displayed data is fictional; visitor calls remain private.':uiLang==='ar'?'البيانات المعروضة افتراضية ومكالمات الزوار خاصة.':'اطلاعات نمایش‌داده‌شده نمونه است؛ تماس بازدیدکنندگان عمومی نمی‌شود.'}</p></div><a class="btn btn-primary" href="/demo-call.html" target="_blank" rel="noopener">${uiLang==='en'?'Try a 1-minute call':uiLang==='ar'?'جرّب مكالمة دقيقة':'تجربه تماس یک‌دقیقه‌ای'}</a>`;
+ workspace.before(div);
+}

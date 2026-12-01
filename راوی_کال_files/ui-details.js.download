@@ -1,0 +1,79 @@
+'use strict';
+
+function latinDigits(value){return String(value??'').replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776)).replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/٫/g,'.').replace(/٬/g,'');}
+function uiDigits(value){const text=latinDigits(value);return uiLang==='en'?text:text.replace(/[0-9]/g,c=>(uiLang==='ar'?'٠١٢٣٤٥٦٧٨٩':'۰۱۲۳۴۵۶۷۸۹')[Number(c)]);}
+
+function numericFormData(form){
+  const data=new FormData(form);
+  form?.querySelectorAll('[data-localized-number]').forEach(input=>{
+    if(input.name&&!input.disabled)data.set(input.name,latinDigits(input.value).trim());
+  });
+  return data;
+}
+
+// Numeric configuration fields display Persian digits but submit ASCII numbers.
+// Phone numbers, extensions, prices, identifiers and free text are left alone.
+function localizeNumericInputs(root=document){
+  root.querySelectorAll?.('input[type="number"]').forEach(input=>{
+    if(uiLang==='en'||input.dataset.digits==='latin')return;
+    const checker=document.createElement('input');checker.type='number';
+    for(const attr of ['min','max','step','required'])if(input.hasAttribute(attr))checker.setAttribute(attr,input.getAttribute(attr));
+    input.type='text';input.inputMode='decimal';input.dataset.localizedNumber='true';
+    input.value=uiDigits(input.value);
+    const validate=()=>{
+      const raw=latinDigits(input.value).trim();checker.value=raw;
+      const numeric=raw===''||(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw)&&Number.isFinite(Number(raw)));
+      input.setCustomValidity(numeric&&checker.checkValidity()?'':L('عدد معتبر در محدوده و گام تعیین‌شده وارد کنید.','Enter a valid number within the allowed range and step.'));
+    };
+    input.addEventListener('input',validate);
+    input.addEventListener('blur',()=>{input.value=uiDigits(input.value);validate();});
+    validate();
+    const form=input.form;
+    if(form&&!form.dataset.localizedNumbers){
+      form.dataset.localizedNumbers='true';
+      form.addEventListener('formdata',event=>form.querySelectorAll('[data-localized-number]').forEach(el=>{
+        if(el.name&&!el.disabled)event.formData.set(el.name,latinDigits(el.value).trim());
+      }));
+    }
+  });
+}
+
+async function showCrmDeliveryError(id){
+  try{
+    const detail=await api(`/api/v1/crm/deliveries/${encodeURIComponent(id)}/error`);
+    const history=(detail.history||[]).map(row=>`${dateTime(row.at)} — ${L('تلاش','Attempt')} ${faNum(row.attempt||0)}\n${row.error||''}`).join('\n\n');
+    const log=[`${detail.connector} · ${detail.status}`,`${L('آخرین خطا','Latest error')}:\n${detail.error||L('خطایی ثبت نشده است.','No error recorded.')}`,history].filter(Boolean).join('\n\n');
+    openModal(L('گزارش کامل خطای سامانه ارتباط با مشتری','Full CRM Error Log'),`<div class="crm-error-content"><pre id="crm-error-log" dir="ltr">${esc(log)}</pre><button class="btn btn-secondary" id="copy-crm-error">${L('کپی گزارش','Copy Log')}</button></div>`,true);
+    document.getElementById('copy-crm-error').onclick=async()=>{try{await navigator.clipboard.writeText(log);toast(L('گزارش کپی شد.','Log copied.'));}catch{toast(L('متن گزارش را انتخاب و کپی کنید.','Select and copy the log text.'),'error');}};
+  }catch(err){toast(err.message,'error');}
+}
+
+function bindCrmDeliveryActions(root){
+  root.querySelectorAll('[data-crm-error]').forEach(button=>button.onclick=()=>showCrmDeliveryError(button.dataset.crmError));
+  root.querySelectorAll('[data-crm-retry]').forEach(button=>button.onclick=async()=>{
+    button.disabled=true;
+    try{await api(`/api/v1/crm/deliveries/${encodeURIComponent(button.dataset.crmRetry)}/retry`,{method:'POST'});toast(L('ارسال مجدد در صف قرار گرفت.','Retry queued.'));await crmPage();}
+    catch(err){button.disabled=false;toast(err.message,'error');}
+  });
+}
+
+
+let fieldTooltip=null,fieldTooltipAnchor=null;
+function hideFieldTooltip(){fieldTooltip?.remove();fieldTooltip=null;fieldTooltipAnchor?.removeAttribute('aria-describedby');fieldTooltipAnchor=null;}
+function showFieldTooltip(anchor){
+  if(fieldTooltipAnchor===anchor)return;
+  hideFieldTooltip();fieldTooltipAnchor=anchor;
+  fieldTooltip=document.createElement('div');fieldTooltip.className='field-tooltip-overlay';fieldTooltip.id='field-tooltip-active';fieldTooltip.role='tooltip';fieldTooltip.textContent=anchor.dataset.tooltip;
+  document.body.appendChild(fieldTooltip);anchor.setAttribute('aria-describedby',fieldTooltip.id);
+  const a=anchor.getBoundingClientRect(),t=fieldTooltip.getBoundingClientRect(),gap=10;
+  const left=Math.min(Math.max(12,a.right-t.width),innerWidth-t.width-12);
+  const top=a.top-t.height-gap>=12?a.top-t.height-gap:Math.min(a.bottom+gap,innerHeight-t.height-12);
+  fieldTooltip.style.left=left+'px';fieldTooltip.style.top=top+'px';
+}
+document.addEventListener('pointerover',e=>{const a=e.target.closest?.('.field-help');if(a)showFieldTooltip(a);});
+document.addEventListener('pointerout',e=>{if(e.target.closest?.('.field-help')&&!e.relatedTarget?.closest?.('.field-help'))hideFieldTooltip();});
+document.addEventListener('focusin',e=>{const a=e.target.closest?.('.field-help');if(a)showFieldTooltip(a);else hideFieldTooltip();});
+document.addEventListener('focusout',e=>{if(e.target.closest?.('.field-help'))hideFieldTooltip();});
+document.addEventListener('click',e=>{const a=e.target.closest?.('.field-help');if(a){e.preventDefault();showFieldTooltip(a);}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideFieldTooltip();});
+window.addEventListener('scroll',hideFieldTooltip,true);window.addEventListener('resize',hideFieldTooltip);
